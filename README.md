@@ -60,6 +60,7 @@ Every module on the primary popover shares a consistent `[Header Row] + [Rounded
 | **`⌥`-click** (Option-click) emblem | Toggle system output mute *(when `Scroll Icon for Volume` is enabled)* |
 | **Right-click** (`⌃`-click) emblem | Show minimal `Quit TrinityBar (⌘Q)` menu |
 | **Two-finger scroll** on Summary / Sound | Smoothly adjust system output volume |
+| **`Tab`** to the volume slider, then **arrow keys** | Step output volume in `1/16` increments, like the hardware volume keys *(VoiceOver: swipe up / down on "Output Volume")* |
 | **Click** any copyable telemetry value | Copy `IPv4`, `IPv6`, `Router`, `DNS`, `SSID`, `BSSID`, etc. with `"Copied"` feedback |
 | **Press `Esc`** | Step back (`Detail -> Summary -> Collapse Settings -> Close Panel`) |
 
@@ -176,7 +177,7 @@ TrinityBar/
     ├── StatusFloatingPanelTests.swift       # Scroll-to-volume scaling & panel placement geometry
     ├── SystemIconsManagerTests.swift        # Native icon hide / snapshot / restore policy against fake prefs
     ├── TrinityStatusIconRendererTests.swift # Menu bar layers for every mode × connection × charging state
-    ├── VolumeDisplayTests.swift             # Volume dots / arc / % text, fixed-volume outputs, None scroll flash
+    ├── VolumeDisplayTests.swift             # Volume dots / arc / % text, 1/16 key steps, fixed-volume outputs, None scroll flash
     └── WiFiSignalTests.swift                # RSSI -> bars, SF Symbol value, background signal timer gating
 ```
 

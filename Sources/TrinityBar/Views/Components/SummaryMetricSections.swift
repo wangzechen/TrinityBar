@@ -232,7 +232,29 @@ struct SoundInfoBarSection: View {
                 stroke: Color.accentColor.opacity(0.26)
             )
             .opacity(audio.isVolumeControllable ? 1.0 : 0.45)
-            .help(audio.isVolumeControllable ? "Drag to set the output volume" : "This output's volume is controlled by the device")
+            .help(audio.isVolumeControllable
+                ? "Drag or use the arrow keys to set the output volume"
+                : "This output's volume is controlled by the device")
+            // Keyboard: Tab to focus, arrow keys step 1/16 like the hardware volume keys.
+            .focusable(audio.isVolumeControllable)
+            .onKeyPress(keys: [.leftArrow, .downArrow, .rightArrow, .upArrow]) { press in
+                guard audio.isVolumeControllable else { return .ignored }
+                let up = press.key == .rightArrow || press.key == .upArrow
+                audio.stepVolume(by: up ? 1 : -1)
+                return .handled
+            }
+            // VoiceOver: one adjustable element instead of two bare speaker images.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Output Volume")
+            .accessibilityValue(audio.isVolumeControllable ? audio.volumeLevelText : "Controlled by the device")
+            .accessibilityAdjustableAction { direction in
+                guard audio.isVolumeControllable else { return }
+                switch direction {
+                case .increment: audio.stepVolume(by: 1)
+                case .decrement: audio.stepVolume(by: -1)
+                @unknown default: break
+                }
+            }
         }
     }
 }

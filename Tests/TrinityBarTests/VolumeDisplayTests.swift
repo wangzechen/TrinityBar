@@ -58,6 +58,23 @@ final class VolumeDisplayTests: XCTestCase {
         XCTAssertEqual(progress(-0.2), 0.0)
     }
 
+    func testSteppedVolumeMovesOnSixteenthGrid() {
+        let step = AudioVolumeMonitor.steppedVolume
+        XCTAssertEqual(step(0.5, 1), 0.5625, accuracy: 1e-6)
+        XCTAssertEqual(step(0.5, -1), 0.4375, accuracy: 1e-6)
+        // Off-grid level from a drag snaps to the neighbouring grid point, no drift.
+        XCTAssertEqual(step(0.53, 1), 0.5625, accuracy: 1e-6)
+        XCTAssertEqual(step(0.53, -1), 0.5, accuracy: 1e-6)
+        // Float noise just below a grid point still counts as on-grid.
+        XCTAssertEqual(step(0.5624999, 1), 0.625, accuracy: 1e-6)
+    }
+
+    func testSteppedVolumeIsClamped() {
+        XCTAssertEqual(AudioVolumeMonitor.steppedVolume(1.0, steps: 1), 1.0)
+        XCTAssertEqual(AudioVolumeMonitor.steppedVolume(0.0, steps: -1), 0.0)
+        XCTAssertEqual(AudioVolumeMonitor.steppedVolume(0.98, steps: 1), 1.0)
+    }
+
     func testTransientFooterOnlyOverridesNone() {
         XCTAssertEqual(TrinityEmblemState.footerMode(setting: .none, showsTransientVolumeFooter: true), .volumeDots)
         XCTAssertEqual(TrinityEmblemState.footerMode(setting: .none, showsTransientVolumeFooter: false), BottomIndicatorMode.none)

@@ -66,6 +66,17 @@ final class AudioVolumeMonitor: ObservableObject {
         return "\(Int(round(min(1.0, max(0.0, volume)) * 100)))%"
     }
 
+    /// Arrow keys / VoiceOver adjust in the same 1/16 steps as the hardware volume keys.
+    nonisolated static let volumeStepCount: Float = 16
+
+    /// Moves `volume` by `steps` on the 1/16 grid, snapping first so an off-grid level (set by drag)
+    /// lands on the next grid point instead of drifting; clamped to 0...1.
+    nonisolated static func steppedVolume(_ volume: Float, steps: Int) -> Float {
+        let current = min(1.0, max(0.0, volume)) * volumeStepCount
+        let snapped = steps > 0 ? (current + 0.001).rounded(.down) : (current - 0.001).rounded(.up)
+        return min(1.0, max(0.0, (snapped + Float(steps)) / volumeStepCount))
+    }
+
     nonisolated(unsafe) private var observedDeviceID: AudioDeviceID = kAudioObjectUnknown
     /// Device topology / default-device changes -> full device enumeration.
     nonisolated(unsafe) private var systemListenerBlock: AudioObjectPropertyListenerBlock?
@@ -332,6 +343,12 @@ final class AudioVolumeMonitor: ObservableObject {
     func adjustVolume(by delta: Float) {
         if isMuted && delta < 0 { return }
         setVolume(volume + delta)
+    }
+
+    /// Arrow-key / VoiceOver step on the 1/16 grid; like scroll, never lowers volume while muted.
+    func stepVolume(by steps: Int) {
+        if isMuted && steps < 0 { return }
+        setVolume(Self.steppedVolume(volume, steps: steps))
     }
 
     func toggleMute() {
