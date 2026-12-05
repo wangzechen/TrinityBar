@@ -39,7 +39,7 @@ Every module on the primary popover shares a consistent `[Header Row] + [Rounded
 
 | Module | Summary Sub-Cards | Second-Layer Drill-Down Page |
 | :--- | :--- | :--- |
-| **Battery** | `Adapter` · `Charging / Discharging` · `System` (live Watts; AC-only cards on desktop Macs) | Cubic-Bezier **Sankey Power Flow** diagram (`Adapter/Battery -> Charging, System, Display, USB`), background SMC electrical & thermal sensors, live **High Energy Apps** (user apps via `proc_pid_rusage`, sampled only while this page is open), charge status when plugged in but not charging (`Fully charged` / `Paused (Optimized Charging)` / `Not charging`), `Battery Settings…` link |
+| **Battery** | `Adapter` · `Charging / Discharging` · `System` (live Watts; AC-only cards on desktop Macs) | Cubic-Bezier **Sankey Power Flow** diagram (`Adapter/Battery -> Charging, System, Display, USB`), background SMC electrical & thermal sensors, live **High Energy Apps** (user apps via `proc_pid_rusage`, sampled only while this page is open), charge status when plugged in but not charging (`Fully charged` / `Paused (Optimized Charging)` / `Charged to 80% Limit` for the macOS 26.4+ Charge Limit / `Not charging`), `Battery Settings…` link |
 | **Network** | `Signal / Band` · `Latency` (`ms`) · `↓ / ↑ Throughput` (64-bit counters) | Quick Wi-Fi Power switch, live **Known / Other Networks** scanner with one-click **Known Wi-Fi** direct connect (a failed join says so inline; click again for Wi-Fi Settings), Location Services prompt for SSID access, expandable **Connection Details** (`SSID`, `BSSID`, `Channel`, `SNR`, `PHY`, `Tx Rate`, `IPv4/v6`, `Router`, `DNS` — click any value to copy) |
 | **Sound** | Click-to-Mute `Volume %` card · Interactive **Capsule Volume Slider** (fixed-volume outputs such as HDMI or Multi-Output devices show `—` with a dimmed, inert slider and an empty emblem footer) | Instant **Output & Input** `CoreAudio` device switcher (MacBook Speakers, Bluetooth Headsets/AirPods, USB DACs, HDMI/AirPlay — automatically excludes internal virtual loopback drivers), expandable **Audio Details** |
 
@@ -172,7 +172,7 @@ TrinityBar/
     ├── BatteryAlertLevelTests.swift         # Charging / critical / low / normal thresholds
     ├── CaffeinateFormatTests.swift          # Keep Awake M:SS / H:MM:SS countdown formatting
     ├── LaunchOptionsTests.swift             # Launch flag parsing & single-instance detection
-    ├── PowerSourceSelectionTests.swift      # Internal battery over UPS, charge-hold reason, temperature
+    ├── PowerSourceSelectionTests.swift      # Internal battery over UPS, charge-hold reason, Charge Limit, temperature
     ├── RoutablePublicIPTests.swift          # Latency-probe public vs private / CGNAT / ULA address filter
     ├── SMCDecodingTests.swift               # AppleSMC flt / fpe2 / sp78 / ui16 / si16 decoding via a fake exchange
     ├── StatusFloatingPanelTests.swift       # Scroll-to-volume scaling & panel placement geometry

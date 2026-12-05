@@ -79,6 +79,59 @@ final class PowerSourceSelectionTests: XCTestCase {
         XCTAssertEqual(BatteryMonitor.chargeHoldReason(description: d), .optimized)
     }
 
+    // MARK: - Charge limit (macOS 26.4+)
+
+    private func acDesc(charging: Bool, percent: Int, extra: [String: Any] = [:]) -> [String: Any] {
+        acDesc(charging: charging, extra: [
+            kIOPSCurrentCapacityKey as String: percent,
+            kIOPSMaxCapacityKey as String: 100,
+        ].merging(extra) { $1 })
+    }
+
+    func testChargeLimitReachedWinsOverChargedButNotOptimized() {
+        XCTAssertEqual(BatteryMonitor.chargeHoldReason(description: acDesc(charging: false, percent: 84), chargeLimit: 80), .chargeLimit(80))
+        XCTAssertEqual(BatteryMonitor.chargeHoldReason(description: acDesc(charging: false, percent: 79), chargeLimit: 80), .chargeLimit(80))
+        XCTAssertEqual(
+            BatteryMonitor.chargeHoldReason(description: acDesc(charging: false, percent: 80, extra: [kIOPSIsChargedKey as String: true]), chargeLimit: 80),
+            .chargeLimit(80)
+        )
+        XCTAssertEqual(
+            BatteryMonitor.chargeHoldReason(description: acDesc(charging: false, percent: 80, extra: ["Optimized Battery Charging Engaged": true]), chargeLimit: 80),
+            .optimized
+        )
+        XCTAssertEqual(ChargeHoldReason.chargeLimit(80).shortText, "Charged to 80% Limit")
+    }
+
+    func testChargeLimitBelowLevelIsNotTheReason() {
+        // Paused well under the limit (e.g. temperature): don't blame the limit.
+        XCTAssertEqual(BatteryMonitor.chargeHoldReason(description: acDesc(charging: false, percent: 60), chargeLimit: 80), .onHold)
+        XCTAssertNil(BatteryMonitor.chargeHoldReason(description: acDesc(charging: true, percent: 70), chargeLimit: 80))
+    }
+
+    /// Captured from macOS 27.2 with Charge Limit set to 80% in System Settings.
+    private let capturedChargingPreferences = Data(base64Encoded: "YnBsaXN0MDDSAQIDBF8QD2Jvb3RTZXNzaW9uVVVJRFhwb2xpY2llc18QJEFBRTkwRENBLUZGNkYtNDNBNS05RkYwLUI2REZFOTI5NEM5OE8RAi5icGxpc3QwMNQBAgMEBQYHClgkdmVyc2lvblkkYXJjaGl2ZXJUJHRvcFgkb2JqZWN0cxIAAYagXxAPTlNLZXllZEFyY2hpdmVy0QgJVHJvb3SAAagLDBIkJSkvM1UkbnVsbNINDg8RWk5TLm9iamVjdHNWJGNsYXNzoRCAAoAH2RMUFQ4WFxgZGhscHR4fICAfI1ZyZWFzb25Vb3duZXJYc29jbGltaXRVZHJhaW5adGVybWluYXRlZF5ub0NoYXJnZVRvRnVsbF1pc0VuZE9mQ2hhcmdlVXRva2VugAMRwTAQUIAGCQgICYAEXxARbWFudWFsQ2hhcmdlTGltaXTSJg4nKFxOUy51dWlkYnl0ZXNPEBBrEWReJGBNKpJk4MAGmkitgAXSKissLVokY2xhc3NuYW1lWCRjbGFzc2VzVk5TVVVJRKIsLlhOU09iamVjdNIqKzAxXxAQQ2hhcmdlQ3RybFBvbGljeaIyLl8QEENoYXJnZUN0cmxQb2xpY3nSKis0NV5OU011dGFibGVBcnJheaM0Ni5XTlNBcnJheQAIABEAGgAkACkAMgA3AEkATABRAFMAXABiAGcAcgB5AHsAfQB/AJIAmQCfAKgArgC5AMgA1gDcAN4A4QDjAOUA5gDnAOgA6QDrAP8BBAERASQBJgErATYBPwFGAUkBUgFXAWoBbQGAAYUBlAGYAAAAAAAAAgEAAAAAAAAANwAAAAAAAAAAAAAAAAAAAaAACAANAB8AKABPAAAAAAAAAgEAAAAAAAAABQAAAAAAAAAAAAAAAAAAAoE=")!
+
+    func testManualChargeLimitFromCapturedPreferences() {
+        XCTAssertEqual(BatteryMonitor.manualChargeLimit(preferences: capturedChargingPreferences), 80)
+    }
+
+    private func preferences(objects: [Any]) throws -> Data {
+        let archive = try PropertyListSerialization.data(
+            fromPropertyList: ["$archiver": "NSKeyedArchiver", "$objects": objects], format: .binary, options: 0)
+        return try PropertyListSerialization.data(fromPropertyList: ["policies": archive], format: .binary, options: 0)
+    }
+
+    func testManualChargeLimitIgnoresMissingOrUnexpectedPolicies() throws {
+        // No limit set: powerd keeps an empty policies array.
+        XCTAssertNil(BatteryMonitor.manualChargeLimit(preferences: try preferences(objects: ["$null", ["NS.objects": [Any]()]])))
+        // Another kind of policy with a soclimit is not the user's Charge Limit.
+        XCTAssertNil(BatteryMonitor.manualChargeLimit(preferences: try preferences(objects: ["$null", ["soclimit": 80], "someOtherReason"])))
+        XCTAssertNil(BatteryMonitor.manualChargeLimit(preferences: try preferences(objects: ["$null", ["soclimit": 80, "terminated": true], "manualChargeLimit"])))
+        XCTAssertNil(BatteryMonitor.manualChargeLimit(preferences: try preferences(objects: ["$null", ["soclimit": 100], "manualChargeLimit"])))
+        XCTAssertEqual(BatteryMonitor.manualChargeLimit(preferences: try preferences(objects: ["$null", ["soclimit": 85], "manualChargeLimit"])), 85)
+        XCTAssertNil(BatteryMonitor.manualChargeLimit(preferences: Data("not a plist".utf8)))
+    }
+
     // MARK: - Battery temperature
 
     func testTemperatureIsCentiCelsius() {

@@ -29,6 +29,8 @@ enum ChargeHoldReason: Equatable, Sendable {
     case charged
     /// Optimized Battery Charging is holding the charge until it expects you to unplug.
     case optimized
+    /// The Charge Limit set in System Settings > Battery (macOS 26.4+) has been reached.
+    case chargeLimit(Int)
     /// Any other pause: a charge limit, temperature, or the normal top-off hysteresis.
     case onHold
 
@@ -36,6 +38,7 @@ enum ChargeHoldReason: Equatable, Sendable {
         switch self {
         case .charged: return "Fully charged"
         case .optimized: return "Paused (Optimized Charging)"
+        case .chargeLimit(let limit): return "Charged to \(limit)% Limit"
         case .onHold: return "Not charging"
         }
     }
@@ -245,16 +248,53 @@ final class BatteryMonitor: ObservableObject {
 
     /// Returns the built-in battery's IOPS description, ignoring UPS units and other external power sources
     /// and batteries reported as not present.
-    /// Plugged in but not charging: tells "full" apart from "held back by macOS" (Optimized Battery Charging) and
-    /// any other hold (a charge limit, temperature, or the normal top-off pause). Uses the documented
-    /// `kIOPSIsChargedKey` and the `Optimized Battery Charging Engaged` key macOS adds to the same dictionary.
-    nonisolated static func chargeHoldReason(description desc: [String: Any]) -> ChargeHoldReason? {
-        let onAC = desc[kIOPSPowerSourceStateKey as String] as? String == kIOPSACPowerValue as String
-        let charging = desc[kIOPSIsChargingKey as String] as? Bool ?? false
-        guard onAC, !charging else { return nil }
+    /// Plugged in but not charging: tells "full" apart from "held back by macOS" (Optimized Battery Charging, the
+    /// user's Charge Limit) and any other hold (temperature, or the normal top-off pause). Uses the documented
+    /// `kIOPSIsChargedKey` and the `Optimized Battery Charging Engaged` key macOS adds to the same dictionary;
+    /// `chargeLimit` comes from `manualChargeLimit(preferences:)` and only counts once the battery has reached it.
+    nonisolated static func chargeHoldReason(description desc: [String: Any], chargeLimit: Int? = nil) -> ChargeHoldReason? {
+        guard isHoldingCharge(description: desc) else { return nil }
         if desc["Optimized Battery Charging Engaged"] as? Bool == true { return .optimized }
+        if let limit = chargeLimit {
+            let current = desc[kIOPSCurrentCapacityKey as String] as? Int ?? 0
+            let maxCap = max(1, desc[kIOPSMaxCapacityKey as String] as? Int ?? 100)
+            let percent = Int(round(Double(current) / Double(maxCap) * 100.0))
+            // One point of slack: the gauge can settle a percent under the limit.
+            if percent >= limit - 1 { return .chargeLimit(limit) }
+        }
         if desc[kIOPSIsChargedKey as String] as? Bool == true { return .charged }
         return .onHold
+    }
+
+    nonisolated static func isHoldingCharge(description desc: [String: Any]) -> Bool {
+        let onAC = desc[kIOPSPowerSourceStateKey as String] as? String == kIOPSACPowerValue as String
+        let charging = desc[kIOPSIsChargingKey as String] as? Bool ?? false
+        return onAC && !charging
+    }
+
+    /// powerd's charging preferences: world-readable, ~400 bytes, written when the Charge Limit changes.
+    nonisolated static let chargingPreferencesPath = "/Library/Preferences/com.apple.powerd.charging.plist"
+
+    /// The active Charge Limit (50...99%) from powerd's charging preferences, or nil when none is set.
+    /// There is no public API, so this reads the undocumented `policies` archive (an `NSKeyedArchiver` array of
+    /// `ChargeCtrlPolicy` objects with a `soclimit`) without unarchiving it, and requires a `manualChargeLimit`
+    /// policy. Any change in that format just returns nil, which falls back to the generic "Not charging".
+    nonisolated static func manualChargeLimit(preferences data: Data) -> Int? {
+        guard let outer = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              let archive = outer["policies"] as? Data,
+              let inner = try? PropertyListSerialization.propertyList(from: archive, format: nil) as? [String: Any],
+              let objects = inner["$objects"] as? [Any],
+              objects.contains(where: { $0 as? String == "manualChargeLimit" })
+        else { return nil }
+        let limits = objects.compactMap { object -> Int? in
+            guard let policy = object as? [String: Any],
+                  let limit = policy["soclimit"] as? Int,
+                  policy["terminated"] as? Bool != true,
+                  (50...99).contains(limit)
+            else { return nil }
+            return limit
+        }
+        return limits.min()
     }
 
     nonisolated static func selectInternalBattery(_ descriptions: [[String: Any]]) -> [String: Any]? {
@@ -311,7 +351,11 @@ final class BatteryMonitor: ObservableObject {
         setIfChanged(\.isPluggedIn, to: powerState == kIOPSACPowerValue as String)
         let charging = (desc[kIOPSIsChargingKey as String] as? Bool) ?? false
         setIfChanged(\.isCharging, to: charging)
-        setIfChanged(\.chargeHold, to: Self.chargeHoldReason(description: desc))
+        // Only read powerd's preferences while plugged in and not charging, the one case they can explain.
+        let chargeLimit = Self.isHoldingCharge(description: desc)
+            ? FileManager.default.contents(atPath: Self.chargingPreferencesPath).flatMap(Self.manualChargeLimit(preferences:))
+            : nil
+        setIfChanged(\.chargeHold, to: Self.chargeHoldReason(description: desc, chargeLimit: chargeLimit))
 
         let nextMinutes: Int?
         if charging {
